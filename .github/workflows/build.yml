@@ -1,13 +1,14 @@
-
 name: Build JARVIS APK
 on:
   workflow_dispatch:
   push:
     branches: [main]
- 
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -20,7 +21,7 @@ jobs:
           test -f index.html
           mkdir -p app/src/main/assets app/src/main/java/com/rexy/jarvis
           cp index.html app/src/main/assets/index.html
- 
+
           cat > settings.gradle <<'EOF'
           pluginManagement {
             repositories { google(); mavenCentral(); gradlePluginPortal() }
@@ -31,16 +32,16 @@ jobs:
           rootProject.name = "Jarvis"
           include ':app'
           EOF
- 
+
           cat > build.gradle <<'EOF'
           plugins { id 'com.android.application' version '8.2.2' apply false }
           EOF
- 
+
           cat > gradle.properties <<'EOF'
           android.useAndroidX=false
           org.gradle.jvmargs=-Xmx2g
           EOF
- 
+
           cat > app/build.gradle <<'EOF'
           plugins { id 'com.android.application' }
           android {
@@ -59,7 +60,7 @@ jobs:
             }
           }
           EOF
- 
+
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -86,10 +87,10 @@ jobs:
             </application>
           </manifest>
           EOF
- 
+
           cat > app/src/main/java/com/rexy/jarvis/MainActivity.java <<'EOF'
           package com.rexy.jarvis;
- 
+
           import android.Manifest;
           import android.app.Activity;
           import android.content.Intent;
@@ -113,7 +114,7 @@ jobs:
           import java.util.Locale;
           import org.json.JSONArray;
           import org.json.JSONObject;
- 
+
           public class MainActivity extends Activity {
             public static MainActivity cur;
             private WebView web;
@@ -123,48 +124,48 @@ jobs:
             private String mode = "cmd";
             private String pendingShare = null;
             private boolean pageReady = false;
- 
+
             private void js(final String code) {
               runOnUiThread(new Runnable() {
                 public void run() { web.evaluateJavascript(code, null); }
               });
             }
- 
+
             private void sttErr(int code) {
               js("window.nativeSttErr&&window.nativeSttErr(" + code + "," + JSONObject.quote(mode) + ")");
             }
- 
+
             public void pushNotif(String json) {
               js("window.onNotif&&window.onNotif(" + json + ")");
             }
- 
+
             private void handleIntent(Intent in) {
               if (in != null && Intent.ACTION_SEND.equals(in.getAction())) {
                 String t = in.getStringExtra(Intent.EXTRA_TEXT);
                 if (t != null) { pendingShare = t; sendShare(); }
               }
             }
- 
+
             private void sendShare() {
               if (pendingShare != null && pageReady) {
                 js("window.onShared&&window.onShared(" + JSONObject.quote(pendingShare) + ")");
                 pendingShare = null;
               }
             }
- 
+
             @Override
             protected void onNewIntent(Intent in) {
               super.onNewIntent(in);
               handleIntent(in);
             }
- 
+
             public class Bridge {
               @JavascriptInterface
               public boolean notifEnabled() {
                 String s = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
                 return s != null && s.contains(getPackageName());
               }
- 
+
               @JavascriptInterface
               public void notifSettings() {
                 try {
@@ -173,13 +174,13 @@ jobs:
                   startActivity(i);
                 } catch (Exception e) {}
               }
- 
+
               @JavascriptInterface
               public void setNotifApps(String csv) {
                 JarvisNotifService.allowed.clear();
                 for (String p : csv.split(",")) { if (p.length() > 0) JarvisNotifService.allowed.add(p); }
               }
- 
+
               @JavascriptInterface
               public boolean openApp(String pkg) {
                 try {
@@ -190,7 +191,7 @@ jobs:
                   return true;
                 } catch (Exception e) { return false; }
               }
- 
+
               @JavascriptInterface
               public void openUrl(String url) {
                 try {
@@ -199,7 +200,7 @@ jobs:
                   startActivity(i);
                 } catch (Exception e) {}
               }
- 
+
               @JavascriptInterface
               public String apps() {
                 try {
@@ -217,7 +218,7 @@ jobs:
                   return arr.toString();
                 } catch (Exception e) { return "[]"; }
               }
- 
+
               @JavascriptInterface
               public void speak(final String text, final boolean hindi) {
                 runOnUiThread(new Runnable() {
@@ -229,14 +230,14 @@ jobs:
                   }
                 });
               }
- 
+
               @JavascriptInterface
               public void stop() {
                 runOnUiThread(new Runnable() {
                   public void run() { if (ttsReady) tts.stop(); }
                 });
               }
- 
+
               @JavascriptInterface
               public void listen(final boolean hindi, final String m) {
                 runOnUiThread(new Runnable() {
@@ -269,7 +270,7 @@ jobs:
                   }
                 });
               }
- 
+
               @JavascriptInterface
               public void stopListen() {
                 runOnUiThread(new Runnable() {
@@ -277,7 +278,7 @@ jobs:
                 });
               }
             }
- 
+
             @Override
             protected void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
@@ -315,7 +316,7 @@ jobs:
               web.loadUrl("file:///android_asset/index.html");
               handleIntent(getIntent());
             }
- 
+
             @Override
             protected void onDestroy() {
               if (cur == this) cur = null;
@@ -323,17 +324,17 @@ jobs:
               if (sr != null) { sr.destroy(); }
               super.onDestroy();
             }
- 
+
             @Override
             public void onBackPressed() {
               if (web.canGoBack()) web.goBack(); else super.onBackPressed();
             }
           }
           EOF
- 
+
           cat > app/src/main/java/com/rexy/jarvis/JarvisNotifService.java <<'EOF'
           package com.rexy.jarvis;
- 
+
           import android.app.Notification;
           import android.os.Bundle;
           import android.service.notification.NotificationListenerService;
@@ -343,11 +344,11 @@ jobs:
           import java.util.HashSet;
           import java.util.Set;
           import org.json.JSONObject;
- 
+
           public class JarvisNotifService extends NotificationListenerService {
             public static final Set<String> allowed = Collections.synchronizedSet(new HashSet<String>());
             public static final ArrayList<String[]> store = new ArrayList<String[]>();
- 
+
             @Override
             public void onNotificationPosted(StatusBarNotification sbn) {
               try {
@@ -382,11 +383,18 @@ jobs:
             }
           }
           EOF
- 
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
- 
+
       - uses: actions/upload-artifact@v4
         with:
           name: JARVIS-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: JARVIS build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+      
