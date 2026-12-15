@@ -5,47 +5,138 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JARVIS</title>
 <style>
+  :root { --c:#4fd8ff; --d:#0e3a4f; }
   * { box-sizing: border-box; }
-  body { margin:0; background:#050b14; color:#d6f3ff; font-family:system-ui,sans-serif;
-         display:flex; flex-direction:column; height:100vh; }
-  header { padding:12px 16px; border-bottom:1px solid #0e3a4f; display:flex;
-           justify-content:space-between; align-items:center; }
-  header h1 { margin:0; font-size:20px; letter-spacing:4px; color:#4fd8ff; }
-  header button { background:none; border:1px solid #4fd8ff; color:#4fd8ff;
-                  padding:6px 12px; border-radius:8px; font-size:14px; }
-  #chat { flex:1; overflow-y:auto; padding:16px; }
+  body { margin:0; color:#d6f3ff; font-family:system-ui,sans-serif;
+         display:flex; flex-direction:column; height:100vh; height:100dvh;
+         background:
+           linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px) 0 0/32px 32px,
+           linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px) 0 0/32px 32px,
+           radial-gradient(circle at 50% 0%, #0b2538 0%, #050b14 60%); }
+  header { padding:8px 14px; border-bottom:1px solid var(--d); display:flex;
+           align-items:center; gap:10px; }
+  header h1 { margin:0; font-size:20px; letter-spacing:5px; color:var(--c);
+              text-shadow:0 0 12px var(--c); }
+  #hud { margin-left:auto; text-align:right; line-height:1.2; }
+  #clock { font-size:20px; color:var(--c); font-weight:bold; text-shadow:0 0 8px var(--c); }
+  #dt { font-size:12px; opacity:.8; }
+  #controls { display:flex; gap:8px; align-items:center; padding:6px 14px; flex-wrap:wrap; }
+  #controls button, #controls select { background:none; border:1px solid var(--c); color:var(--c);
+           padding:5px 10px; border-radius:8px; font-size:13px; }
+  #controls select option { background:#050b14; }
+  #controls label { font-size:13px; color:var(--c); }
+  .dot { width:22px; height:22px; padding:0 !important; border-radius:50% !important;
+         border:2px solid #fff3 !important; }
+
+  #reactor { position:relative; width:96px; height:96px; margin:4px auto; flex-shrink:0; }
+  #reactor div { position:absolute; border-radius:50%; }
+  .r1 { inset:0; border:3px dashed var(--c); animation:spin 8s linear infinite; opacity:.8; }
+  .r2 { inset:12px; border:3px solid var(--c); border-top-color:transparent;
+        border-bottom-color:transparent; animation:spin 3s linear infinite reverse; }
+  .r3 { inset:28px; border:2px solid var(--c); box-shadow:0 0 18px var(--c) inset, 0 0 18px var(--c); }
+  .r4 { inset:40px; background:var(--c); box-shadow:0 0 28px var(--c);
+        animation:pulse 2s ease-in-out infinite; }
+  body.active .r1 { animation-duration:2s; }
+  body.active .r2 { animation-duration:.9s; }
+  body.active .r4 { animation-duration:.5s; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @keyframes pulse { 50% { transform:scale(.7); opacity:.6; } }
+
+  #chips { display:flex; gap:8px; padding:6px 14px; overflow-x:auto; white-space:nowrap; }
+  #chips button { flex-shrink:0; background:rgba(0,0,0,.35); border:1px solid var(--c);
+           color:var(--c); padding:7px 14px; border-radius:20px; font-size:14px; }
+  #chat { flex:1; overflow-y:auto; padding:10px 16px; }
   .msg { max-width:85%; margin:8px 0; padding:10px 14px; border-radius:14px;
          line-height:1.5; white-space:pre-wrap; word-wrap:break-word; }
-  .user { background:#0e3a4f; margin-left:auto; }
-  .bot { background:#0a1a2a; border:1px solid #12486a; }
-  #bar { display:flex; gap:8px; padding:12px; border-top:1px solid #0e3a4f; }
-  #input { flex:1; padding:12px; border-radius:10px; border:1px solid #12486a;
-           background:#0a1a2a; color:#d6f3ff; font-size:16px; }
-  #send { padding:0 20px; border:none; border-radius:10px; background:#4fd8ff;
-          color:#032; font-weight:bold; font-size:16px; }
+  .user { background:var(--d); margin-left:auto; }
+  .bot { background:rgba(0,0,0,.4); border:1px solid var(--d); box-shadow:0 0 10px var(--d); }
+  #bar { display:flex; gap:8px; padding:12px; border-top:1px solid var(--d); }
+  #input { flex:1; min-width:0; padding:12px; border-radius:10px; border:1px solid var(--d);
+           background:rgba(0,0,0,.4); color:#d6f3ff; font-size:16px; }
+  #send, #mic { padding:0 16px; border:none; border-radius:10px; background:var(--c);
+          color:#032; font-weight:bold; font-size:18px; }
+  #mic.on { background:#ff5a5a; }
+
+  #boot { position:fixed; inset:0; background:#000; z-index:99; display:flex;
+          align-items:center; justify-content:center; transition:opacity .6s; }
+  #bootText { color:#4fd8ff; font-family:monospace; font-size:15px; line-height:1.8;
+              text-shadow:0 0 8px #4fd8ff; }
 </style>
 </head>
 <body>
+<div id="boot"><div id="bootText"></div></div>
+
 <header>
   <h1>JARVIS</h1>
-  <button onclick="setKey()">Settings</button>
+  <div id="hud"><div id="clock">--:--</div><div id="dt"></div></div>
 </header>
+
+<div id="controls">
+  <select id="lang">
+    <option value="hi-IN">Hindi</option>
+    <option value="en-IN">English</option>
+  </select>
+  <label><input type="checkbox" id="voice" checked> Awaaz</label>
+  <button onclick="setKey()">Settings</button>
+  <button class="dot" style="background:#4fd8ff" onclick="setTheme('cyan')"></button>
+  <button class="dot" style="background:#ff4d4d" onclick="setTheme('red')"></button>
+  <button class="dot" style="background:#3dff9a" onclick="setTheme('green')"></button>
+  <button class="dot" style="background:#ffc83d" onclick="setTheme('gold')"></button>
+</div>
+
+<div id="reactor"><div class="r1"></div><div class="r2"></div><div class="r3"></div><div class="r4"></div></div>
+
+<div id="chips">
+  <button onclick="run('time kya hai')">⏰ Time</button>
+  <button onclick="run('aaj ki date')">📅 Date</button>
+  <button onclick="run('weather delhi')">🌦️ Weather</button>
+  <button onclick="run('notes dikhao')">📝 Notes</button>
+  <button onclick="run('open youtube')">▶️ YouTube</button>
+  <button onclick="run('joke sunao')">😄 Joke</button>
+  <button onclick="run('battery')">🔋 Battery</button>
+</div>
+
 <div id="chat"></div>
 <div id="bar">
-  <input id="input" placeholder="JARVIS se kuch bhi poocho..." autocomplete="off">
+  <button id="mic">🎤</button>
+  <input id="input" placeholder="Command likho ya mic dabao..." autocomplete="off">
   <button id="send">Send</button>
 </div>
 
 <script>
-// Agar model chalna band ho jaye to sirf ye naam badalna hai
 const MODEL = "gemini-2.5-flash";
-
 const SYSTEM = "Tum JARVIS ho, ek smart aur dost jaisa AI assistant. " +
   "User jis bhasha me likhe (Hindi, English ya Hinglish), usi me chhota aur saaf jawab do.";
 
-const chat = document.getElementById("chat");
-const input = document.getElementById("input");
+const $ = id => document.getElementById(id);
+const chat = $("chat");
+const input = $("input");
 let history = [];
+const flags = { listen:false, speak:false };
+
+// ---------- Theme ----------
+const THEMES = {
+  cyan:["#4fd8ff","#0e3a4f"], red:["#ff4d4d","#4a1212"],
+  green:["#3dff9a","#0d3d26"], gold:["#ffc83d","#4a3a0d"]
+};
+function setTheme(n) {
+  const t = THEMES[n]; if (!t) return;
+  document.documentElement.style.setProperty("--c", t[0]);
+  document.documentElement.style.setProperty("--d", t[1]);
+  localStorage.setItem("jarvis_theme", n);
+}
+setTheme(localStorage.getItem("jarvis_theme") || "cyan");
+
+// ---------- Clock ----------
+function tick() {
+  const n = new Date();
+  $("clock").textContent = n.toLocaleTimeString("en-IN", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+  $("dt").textContent = n.toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"short" });
+}
+tick(); setInterval(tick, 1000);
+
+// ---------- Chat helpers ----------
+function upd() { document.body.classList.toggle("active", flags.listen || flags.speak); }
 
 function addMsg(text, who) {
   const d = document.createElement("div");
@@ -56,48 +147,255 @@ function addMsg(text, who) {
   return d;
 }
 
+function typeText(el, text) {
+  return new Promise(res => {
+    let i = 0;
+    const step = Math.max(1, Math.ceil(text.length / 150));
+    const id = setInterval(() => {
+      i += step;
+      el.textContent = text.slice(0, i);
+      chat.scrollTop = chat.scrollHeight;
+      if (i >= text.length) { clearInterval(id); res(); }
+    }, 20);
+  });
+}
+
+function say(text) {
+  if (!$("voice").checked || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = /[\u0900-\u097F]/.test(text) ? "hi-IN" : "en-IN";
+  u.onstart = () => { flags.speak = true; upd(); };
+  u.onend = u.onerror = () => { flags.speak = false; upd(); };
+  speechSynthesis.speak(u);
+}
+
 function setKey() {
   const k = prompt("Apni Gemini API key yahan paste karo:");
   if (k) { localStorage.setItem("jarvis_key", k.trim()); addMsg("Key save ho gayi.", "bot"); }
 }
 
-async function send() {
-  const text = input.value.trim();
-  if (!text) return;
-  const key = localStorage.getItem("jarvis_key");
-  if (!key) { setKey(); return; }
+// ---------- Notes ----------
+function getNotes() {
+  try { return JSON.parse(localStorage.getItem("jarvis_notes") || "[]"); }
+  catch (e) { return []; }
+}
+function saveNotes(n) { localStorage.setItem("jarvis_notes", JSON.stringify(n)); }
 
-  input.value = "";
-  addMsg(text, "user");
-  history.push({ role: "user", parts: [{ text }] });
-  const wait = addMsg("...", "bot");
+// ---------- Weather ----------
+function weatherText(c) {
+  if (c === 0) return "saaf aasman";
+  if (c <= 3) return "thode baadal";
+  if (c <= 48) return "kohra ya dhundh";
+  if (c <= 67) return "baarish";
+  if (c <= 77) return "barf";
+  if (c <= 82) return "tez baarish";
+  return "toofan";
+}
+async function getWeather(city) {
+  const g = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" +
+    encodeURIComponent(city));
+  const gd = await g.json();
+  if (!gd.results || !gd.results.length) return city + " shehar nahi mila.";
+  const p = gd.results[0];
+  const w = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude +
+    "&longitude=" + p.longitude +
+    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m");
+  const wd = await w.json();
+  const c = wd.current;
+  return p.name + " me abhi " + c.temperature_2m + " degree hai, " + weatherText(c.weather_code) +
+    ". Nami " + c.relative_humidity_2m + "%, hawa " + c.wind_speed_10m + " km/h.";
+}
 
+// ---------- Gemini (sirf tab jab key ho) ----------
+async function askGemini(text, key) {
+  history.push({ role:"user", parts:[{ text }] });
   try {
     const res = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent",
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: SYSTEM }] },
-          contents: history
-        })
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
+        body: JSON.stringify({ system_instruction:{ parts:[{ text:SYSTEM }] }, contents:history })
       }
     );
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ? data.error.message : "Error");
     const reply = data.candidates[0].content.parts.map(p => p.text).join("");
-    wait.textContent = reply;
-    history.push({ role: "model", parts: [{ text: reply }] });
+    history.push({ role:"model", parts:[{ text:reply }] });
+    return reply;
   } catch (e) {
-    wait.textContent = "Error: " + e.message;
     history.pop();
+    return "Error: " + e.message;
   }
 }
 
-document.getElementById("send").onclick = send;
-input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
-addMsg("Namaste! Main JARVIS hoon. Pehle Settings me apni API key daalo, phir baat shuru karte hain.", "bot");
+// ---------- Commands ----------
+const SITES = {
+  youtube:"https://m.youtube.com", google:"https://www.google.com",
+  gmail:"https://mail.google.com", instagram:"https://www.instagram.com",
+  whatsapp:"https://web.whatsapp.com", maps:"https://maps.google.com"
+};
+const STOP = ["weather","mausam","मौसम","in","ka","ki","ke","batao","bata","btao","kaisa","hai",
+  "how's","hows","the","aaj","today","me","mein","what's","whats","is","of"];
+const JOKES = [
+  "Computer ne doctor se kaha: mujhe virus ho gaya hai. Doctor bola: pehle mask lagao!",
+  "Mobile ne charger se kaha: tum na ho to meri zindagi adhoori hai.",
+  "Teacher: paani ka formula batao. Student: H, I, J, K, L, M, N, O. Teacher: ye kya? Student: sir, aapne hi to kaha tha H to O.",
+  "Robot ne kaha: main kabhi thakta nahi, bas meri battery low ho jaati hai."
+];
+
+async function handle(text) {
+  const t = text.toLowerCase().trim();
+
+  // Notes
+  if (/notes? (dikha|dikhao|show|list)|show (my )?notes|mere notes|नोट्स दिखा/.test(t)) {
+    const n = getNotes();
+    return n.length ? "Aapke notes:\n" + n.map((x, i) => (i + 1) + ". " + x).join("\n")
+                    : "Abhi koi note nahi hai.";
+  }
+  if (/(notes? (delete|clear|hatao|mita)|clear notes|delete notes)/.test(t)) {
+    saveNotes([]); return "Saare notes hata diye.";
+  }
+  let m = t.match(/^(?:note|नोट)\s*(?:likho|लिखो|add|kar|karo)?\s*[:,-]?\s*(.+)$/);
+  if (m) {
+    const n = getNotes(); n.push(m[1]); saveNotes(n);
+    return "Note save kar liya: " + m[1];
+  }
+
+  // Weather
+  if (/weather|mausam|मौसम/.test(t)) {
+    const words = t.replace(/\?/g, "").split(/\s+/).filter(w => w && !STOP.includes(w));
+    const city = words.join(" ") || "Delhi";
+    try { return await getWeather(city); }
+    catch (e) { return "Weather abhi nahi mil paya. Internet check karo."; }
+  }
+
+  // Theme
+  if (/\b(theme|color|colour|rang)\b/.test(t)) {
+    if (/red|lal/.test(t)) { setTheme("red"); return "Red theme laga diya."; }
+    if (/green|hara/.test(t)) { setTheme("green"); return "Green theme laga diya."; }
+    if (/gold|yellow|peela/.test(t)) { setTheme("gold"); return "Gold theme laga diya."; }
+    if (/cyan|blue|neela/.test(t)) { setTheme("cyan"); return "Blue theme laga diya."; }
+    return "Theme bolo: red, green, gold ya blue.";
+  }
+
+  // Battery
+  if (/battery|बैटरी/.test(t)) {
+    if (navigator.getBattery) {
+      const b = await navigator.getBattery();
+      return "Battery " + Math.round(b.level * 100) + "% hai" +
+        (b.charging ? ", charging ho rahi hai." : ".");
+    }
+    return "Is browser me battery ki jaankari nahi milti.";
+  }
+
+  // Joke
+  if (/joke|mazak|मज़ाक|मजाक|chutkula|चुटकुला/.test(t)) {
+    return JOKES[Math.floor(Math.random() * JOKES.length)];
+  }
+
+  // Time / Date
+  if (/\b(time|samay|baje)\b|समय|टाइम/.test(t)) {
+    return "Abhi samay hai " + new Date().toLocaleTimeString("en-IN", { hour:"numeric", minute:"2-digit" });
+  }
+  if (/\b(date|tarikh|tareekh)\b|तारीख|aaj kya din|what day/.test(t)) {
+    return "Aaj " + new Date().toLocaleDateString("en-IN",
+      { weekday:"long", day:"numeric", month:"long", year:"numeric" }) + " hai.";
+  }
+
+  // Calculator
+  let e = t.replace(/calculate|calc|kitna hota hai|kitna hai|equals?|=|\?/g, "")
+    .replace(/\bplus\b|\bjod\b|जोड़|प्लस/g, "+")
+    .replace(/\bminus\b|\bghata\b|घटा|माइनस/g, "-")
+    .replace(/\btimes\b|\binto\b|\bmultiply\b|\bgunaa?\b|\bx\b|गुणा/g, "*")
+    .replace(/\bdivided by\b|\bdivide\b|\bbhag\b|भाग/g, "/")
+    .trim();
+  if (/^[0-9+\-*\/(). ]+$/.test(e) && /[0-9]/.test(e) && /[+\-*\/]/.test(e)) {
+    try {
+      const r = Function('"use strict";return (' + e + ')')();
+      if (isFinite(r)) return e + " = " + Math.round(r * 1e6) / 1e6;
+    } catch (err) {}
+    return "Ye calculation samajh nahi aayi.";
+  }
+
+  // Open sites / search / play
+  m = t.match(/^(?:search|google)\s+(.+)$/);
+  if (m) {
+    window.open("https://www.google.com/search?q=" + encodeURIComponent(m[1]), "_blank");
+    return m[1] + " Google par search kar raha hoon.";
+  }
+  m = t.match(/^(?:play|chalao|चलाओ)\s+(.+)$/);
+  if (m) {
+    window.open("https://m.youtube.com/results?search_query=" + encodeURIComponent(m[1]), "_blank");
+    return "YouTube par " + m[1] + " dhoondh raha hoon.";
+  }
+  if (/open|kholo|khol|खोलो/.test(t)) {
+    for (const name in SITES) {
+      if (t.includes(name)) {
+        window.open(SITES[name], "_blank");
+        return name + " khol raha hoon.";
+      }
+    }
+  }
+
+  // Chhoti baatein
+  if (/^(hi|hello|hey|namaste|jarvis)$|^नमस्ते$/.test(t)) return "Namaste! Bataiye, main aapki kya madad karoon?";
+  if (/tum kaun|aap kaun|who are you|तुम कौन/.test(t)) {
+    return "Main JARVIS hoon, aapka personal AI assistant. Aapne mujhe banaya hai!";
+  }
+
+  // Baaki sab: AI (agar key ho)
+  const key = localStorage.getItem("jarvis_key");
+  if (key) return await askGemini(text, key);
+
+  return "Ye command mujhe samajh nahi aayi. Aise try karo:\n" +
+    "• time kya hai / aaj ki date\n• 25 plus 17 / 8 into 6\n• note doodh lana\n• notes dikhao\n" +
+    "• weather delhi\n• open youtube\n• play arijit singh\n• joke sunao\n• theme red\n\n" +
+    "Free chat ke liye Settings me Gemini key daalo.";
+}
+
+async function run(text) {
+  text = text.trim();
+  if (!text) return;
+  addMsg(text, "user");
+  const wait = addMsg("...", "bot");
+  const reply = await handle(text);
+  say(reply);
+  await typeText(wait, reply);
+}
+
+// ---------- Voice input ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+$("mic").onclick = () => {
+  if (!SR) { addMsg("Is browser me voice input nahi hai. Chrome use karo.", "bot"); return; }
+  const rec = new SR();
+  rec.lang = $("lang").value;
+  rec.onstart = () => { $("mic").classList.add("on"); flags.listen = true; upd(); };
+  rec.onend = () => { $("mic").classList.remove("on"); flags.listen = false; upd(); };
+  rec.onerror = e => addMsg("Mic error: " + e.error, "bot");
+  rec.onresult = e => run(e.results[0][0].transcript);
+  rec.start();
+};
+
+$("send").onclick = () => { const v = input.value; input.value = ""; run(v); };
+input.addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+
+// ---------- Boot animation ----------
+const lines = ["> Initializing JARVIS...", "> Loading voice module... OK",
+               "> Connecting systems... OK", "> All systems online."];
+lines.forEach((l, i) => setTimeout(() => {
+  $("bootText").innerHTML += l + "<br>";
+}, i * 450));
+setTimeout(() => {
+  $("boot").style.opacity = 0;
+  setTimeout(() => $("boot").remove(), 700);
+  const h = new Date().getHours();
+  const g = h < 12 ? "Suprabhat" : h < 17 ? "Namaste" : "Shubh sandhya";
+  const w = addMsg("", "bot");
+  typeText(w, g + "! Main JARVIS hoon. 🎤 dabao aur bolo, ya neeche ke buttons use karo.\n" +
+    "Try karo: 25 plus 17, note doodh lana, weather delhi, theme red");
+}, 2200);
 </script>
 </body>
-</html>e
+</html>
